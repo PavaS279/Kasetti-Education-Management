@@ -336,6 +336,11 @@ export default class KemLearner360 extends NavigationMixin(LightningElement) {
       branchId: this.person.Branch__c
     });
 
+    if (result?.sectionJoined) {
+      toast(this, "Section joined", "The student is now in the section.");
+      await refreshApex(this.wiredResult);
+      return;
+    }
     if (result?.enrolmentId) {
       toast(
         this,

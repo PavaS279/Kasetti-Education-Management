@@ -2,7 +2,8 @@ import { api } from "lwc";
 import LightningModal from "lightning/modal";
 import CURRENCY from "@salesforce/i18n/currency";
 import searchLearners from "@salesforce/apex/EnrolmentController.searchLearners";
-import getEnrollableClasses from "@salesforce/apex/EnrolmentController.getEnrollableClasses";
+import getClassesForLearner from "@salesforce/apex/EnrolmentController.getClassesForLearner";
+import joinSection from "@salesforce/apex/CollegeAcademicController.joinSection";
 import previewEnrolment from "@salesforce/apex/EnrolmentController.previewEnrolment";
 import enrol from "@salesforce/apex/EnrolmentController.enrol";
 import { reduceErrors, initials } from "c/kemUtils";
@@ -45,6 +46,11 @@ export default class KemEnrolModal extends LightningModal {
   timer;
   selectedLearnerId;
   selectedLearnerName;
+  /** "classes" (learning-centre enrolment) or "college" (join a programme section). */
+  mode = "classes";
+  classMessage;
+  programmeEnrolmentId;
+  joiningDate = new Date().toISOString().slice(0, 10);
 
   connectedCallback() {
     this.selectedClassId = this.offeringId;
@@ -93,6 +99,46 @@ export default class KemEnrolModal extends LightningModal {
   }
   get noClasses() {
     return this.classes.length === 0;
+  }
+  get isCollege() {
+    return this.mode === "college";
+  }
+  /** College students join a section here; there is no fee review step. */
+  get showJoin() {
+    return this.isClassStep && this.isCollege;
+  }
+  get isJoinDisabled() {
+    return this.isBusy || !this.selectedClassId || !this.joiningDate;
+  }
+  get emptyText() {
+    return (
+      this.classMessage ||
+      "No open classes match. Open a class or widen the filters."
+    );
+  }
+
+  handleJoiningDate(event) {
+    this.joiningDate = event.target.value;
+  }
+
+  async handleJoin() {
+    this.isBusy = true;
+    this.disableClose = true;
+    this.errorMessage = undefined;
+    try {
+      const participantId = await joinSection({
+        programmeEnrolmentId: this.programmeEnrolmentId,
+        sectionId: this.selectedClassId,
+        joiningDate: this.joiningDate
+      });
+      this.disableClose = false;
+      this.close({ enrolmentId: participantId, sectionJoined: true });
+    } catch (error) {
+      this.errorMessage = reduceErrors(error).join(" ");
+      this.disableClose = false;
+    } finally {
+      this.isBusy = false;
+    }
   }
 
   get learnerOptions() {
@@ -156,13 +202,23 @@ export default class KemEnrolModal extends LightningModal {
     this.timer = setTimeout(() => this.loadPreview(), DELAY);
   }
 
+  /** Only the classes this learner applied for and was approved for. */
   async loadClasses() {
     this.isBusy = true;
     try {
-      this.classes = await getEnrollableClasses({
+      const choice = await getClassesForLearner({
+        learnerId: this.selectedLearnerId,
         courseId: this.courseId || null,
-        branchId: this.branchId || null
+        branchId: this.branchId || null,
+        applicationId: this.applicationId || null
       });
+      this.mode = choice.mode;
+      this.classMessage = choice.message;
+      this.programmeEnrolmentId = choice.programmeEnrolmentId;
+      this.classes = choice.classes || [];
+      if (!this.classes.some((c) => c.Id === this.selectedClassId)) {
+        this.selectedClassId = undefined;
+      }
     } catch (error) {
       this.errorMessage = reduceErrors(error).join(" ");
     } finally {

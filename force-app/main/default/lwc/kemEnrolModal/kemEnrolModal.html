@@ -75,11 +75,26 @@
           </li>
         </template>
         <template lwc:if={noClasses}
-          ><li class="kem-empty">
-            No open classes match. Open a class or widen the filters.
-          </li></template
+          ><li class="kem-empty">{emptyText}</li></template
         >
       </ul>
+      <template lwc:if={isCollege}>
+        <template lwc:if={classMessage}>
+          <template lwc:if={classes.length}>
+            <p class="kem-muted small">{classMessage}</p>
+          </template>
+        </template>
+        <template lwc:if={classes.length}>
+          <lightning-input
+            class="joining-date slds-m-top_small"
+            type="date"
+            label="Joining date"
+            required
+            value={joiningDate}
+            onchange={handleJoiningDate}
+          ></lightning-input>
+        </template>
+      </template>
     </template>
 
     <template lwc:if={isReviewStep}>
@@ -186,7 +201,16 @@
         disabled={isBusy}
       ></lightning-button
     ></template>
-    <template lwc:if={isReviewStep}>
+    <template lwc:if={showJoin}>
+      <lightning-button
+        class="slds-m-left_x-small"
+        variant="brand"
+        label="Join section"
+        onclick={handleJoin}
+        disabled={isJoinDisabled}
+      ></lightning-button>
+    </template>
+    <template lwc:elseif={isReviewStep}>
       <lightning-button
         class="slds-m-left_x-small"
         variant="brand"
